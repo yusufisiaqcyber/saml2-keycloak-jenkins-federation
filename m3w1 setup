@@ -1,0 +1,176 @@
+## This lab is demostrated how to connect SP with IdP using SAML throught the following steps##
+
+
+1, Set up local certs authority with mkcert to avoid brwoser flagging the certificates as untrusted 
+
+a, Install libnss3-tools. This package provides certutil, which allows mkcert to automatically inject its Root CA into your local browser trust stores.
+
+	sudo apt update && sudo apt install -y libnss3-tools curl
+
+b, Install mkcert
+
+		sudo apt install mkcert
+
+c, Generate local certificates
+		
+		mkcert -cert-file lab.crt -key-file lab.key   keycloak.iam jenkins.iam
+
+d, map the custom domain in the /etc/hosts file by adding this lines 
+
+		127.0.0.1	keycloak.iam 
+		127.0.0.1	jenkins.iam
+
+e, paste the nginx.conf file under the nginx directory created from the directory the docker is running.
+
+ 	## while the browser will trust the Certficate, the container will not do so by default, we have to make it ##
+
+f, in the directory, create a folder named jenkins. create the Dockerfile and then, copy the rootCA.pem into this folder
+
+g, the root certificate can be find by running
+
+			mkcert -CAROOT
+
+
+
+2, create a docker file with Idp, SP and Proxy ## The compose file is already set up with the services
+
+
+a, Set up the postgres which will serve as the keycloak database
+
+b, Define nginx and keycloak in the docker compose file
+
+c, set up keycloak to depend on postgres
+
+d, define the volume for jenkins and postgres
+
+e, spin up the docker compose file 
+
+		docker compose -f filename.yml up -d
+
+f, login with the bootstrap admin created with the docker file
+
+g, immediately, create a new user, give the user admin permission and login witht he new user and then, delete the bootstrap admin in keycloak.
+
+
+
+3, Set up both services and federate them ## both service should be access on https://jenkins.iam and https://keycloak.iam
+
+a, on the jenkins home page, paste the password displayed while the yml file was first lauched or find the password at /var/jenkins_home/secrets/initialAdminPassword inside the jenkins.iam container
+
+b, create an admin account and install suggested plugin
+
+c, under the plugin, find SAML and install it. restart the container after installation.
+
+d, under the security, find authentication, then, security realm, in the drop down, select SAML 2.0 and fill the followings 
+
+	idp metadata url
+		https://keycloak.iam/realms/Month-Three/protocol/saml/descriptor
+	
+	Display Name Attribute
+		http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name
+
+	Group Attribute
+		groups
+	
+	Username Attribute
+		http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name
+
+	Email Attribute
+		http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress
+
+	Logout URL
+		https://keycloak.iam/realms/Month-Three/protocol/saml
+	
+	SP Entity ID
+		https://jenkins.iam/			## for others not specified, the default is okay ##
+
+
+
+
+e, on the keycloak, create a realm with the name Month-Three
+
+f, on the realm, create  a client with the followings
+
+	client type
+		SAML
+
+	client ID
+		https://jenkin.iam/ 	## This should be exactly the value fo you SP Entity ID. It could even be random value ##
+
+	Name
+		## just give the client any name of your choice ##
+
+	Root URL
+		https://jenkins.iam
+
+	Home URL
+		https://jenkins.iam/logins
+
+	Valid redirect URIs
+		https://jenkins.iam/securityRealm/finishLogin 		## for others not specified, the default is okay ##
+
+
+4 Mapping user attributes 
+ 	## By default, Keycloak’s SAML Assertion may only carry the subject's NameID (username). Applications usually require user attributes (email, names, roles) inside the <saml:AttributeStatement> payload.##
+
+
+a, Navigate to Clients > Select https://jenkins.iam/ > Client scopes tab.
+
+Click on the https://jenkins.iam/-dedicated.
+
+Click Add mapper > By configuration: 
+			Role List Mapper:
+
+    Name: roles
+
+    Mapper Type: Role list
+
+    Role attribute name: roles
+
+    Single Role Attribute: ON
+
+
+## Add another mapper. click from predefined mappers ##
+
+			
+
+			User Attribute Mapper (Email):
+
+    Name: email
+
+    Mapper Type: User Property
+
+    Property: email
+
+    SAML Attribute Name: email (or standard OID urn:oid:1.2.840.113549.1.9.1)
+
+    SAML Attribute NameFormat: Basic
+
+
+## Also add the group mapper. click on by configuration ##
+
+		group list:
+	
+	Name: group-list-mapper
+
+	Mapper type: Group list
+	Group attribute name: groups
+	SAML Attribute NameFormat: Basic
+	Single Group Attribute: ON
+
+
+## make sure to toggle off the client signature in the IdP under the key tab in the client or you should configure the signature 
+but I am toggling it off for this lab ##
+
+
+
+b, Now, create users in your keycloak or sync it with your AD, create groups and add users to the groups
+
+c, In jenkins, under the role management, create roles and bind group to different roles. 
+
+d, type, https://jenkins.iam into your browser and you will be prompted to login with one of the users in keycloak.
+   login with the users and appropriate permission will be applied as configured.
+
+ 
+
+

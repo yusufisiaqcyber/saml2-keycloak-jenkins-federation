@@ -1,0 +1,71 @@
+services:
+# --- Database for Keycloak Persistence ---
+  postgres:
+    image: postgres:16
+    container_name: mpostgres
+    networks:
+      - iam
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: Keygres@001
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  nginx:
+    image: nginx:1.27
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+    depends_on:
+      - keycloak
+      - jenkins
+    networks:
+      iam:
+        aliases:
+          - keycloak.iam
+          - jenkins.iam
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.7.0
+    container_name: keycloak
+    command: start --hostname=keycloak.iam --proxy-headers=xforwarded --http-enabled=true
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: Keygres@001
+      KC_HOSTNAME: keycloak.iam
+      KC_HOSTNAME_STRICT: "false"
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    expose:
+      - "8080"
+    networks:
+      - iam
+    depends_on:
+      - postgres
+
+  jenkins:
+    build:
+      context: ./jenkins
+      dockerfile: Dockerfile
+    container_name: jenkins
+    environment:
+      JENKINS_OPTS: "--httpPort=8080"
+    expose:
+      - "8080"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+    networks:
+      - iam
+
+volumes:
+  jenkins_home:
+  postgres_data:
+
+networks:
+  iam:
